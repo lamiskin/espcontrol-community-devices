@@ -4,7 +4,7 @@
 |--------|------|--------|---------------|-------------|-------|--------|
 | Guition JC3248W535 3.5" | guition-esp32-s3-jc3248w535 | Working | community-v0.7.4-upstream.v2.9.0-preview.1 | @lamiskin | @lamiskin | [PR #823](https://github.com/jtenniswood/espcontrol/pull/823) |
 | Guition JC8048W550 5" | guition-esp32-s3-jc8048w550 | Untested | community-v0.9.1-upstream.v2.9.1 | @jonnybergdahl ([#155](https://github.com/lamiskin/espcontrol-community-devices/pull/155)) | @jonnybergdahl | [PR #155](https://github.com/lamiskin/espcontrol-community-devices/pull/155) |
-| Waveshare ESP32-S3-Touch-LCD-4 4" | waveshare-esp32-s3-touch-lcd-4 | Untested | - | - | @codenamefez | [PR #797](https://github.com/jtenniswood/espcontrol/pull/797) |
+| Waveshare ESP32-S3-Touch-LCD-4 4" | waveshare-esp32-s3-touch-lcd-4 | Working | community-v0.18.0-upstream.v2.16.1 | @KonPaw ([#242](https://github.com/lamiskin/espcontrol-community-devices/issues/242)) | @codenamefez | [PR #797](https://github.com/jtenniswood/espcontrol/pull/797) |
 | Tuya T3E 4" | tuya-t3e | Untested | - | - | @txptr | [PR #660](https://github.com/jtenniswood/espcontrol/pull/660) |
 | SenseCAP Indicator D1 4" | seeed-sensecap-indicator-d1 | Working | community-v0.1.2-upstream.v2.6.3 | @mglev1n ([#62](https://github.com/lamiskin/espcontrol-community-devices/issues/62)) | @davidmerrique | [PR #351](https://github.com/jtenniswood/espcontrol/pull/351) |
 | Seeed reTerminal D1001 8" | seeed-esp32-p4-reterminal-d1001 | Working | community-v0.9.0-upstream.v2.9.0 | @zacs ([#151](https://github.com/lamiskin/espcontrol-community-devices/pull/151)) | @zacs | [PR #885](https://github.com/jtenniswood/espcontrol/pull/885) |
