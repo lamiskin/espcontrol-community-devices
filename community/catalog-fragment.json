@@ -446,7 +446,7 @@
               "cover_art_title_font": "font_cover_art_title",
               "cover_art_title_max_height": "330",
               "cover_art_title_line_space": "0",
-              "cover_art_artist_font": "font_cover_art_artist",
+              "cover_art_artist_font": "font_media_control_title",
               "cover_art_artist_pad_top": "6",
               "cover_art_artist_long_mode": "dot",
               "cover_art_time_font": "font_cover_art_time",
@@ -509,6 +509,13 @@
             "reason": "The forecast card is left out of this board's firmware (-DESPCONTROL_DISABLE_WEATHER_FORECAST) and is not offered in the web configurator: the 4MB flash partition is nearly full (about 99% for the factory image at upstream v2.13.0) even without it, and the panel's runtime heap has not been measured with the forecast card and its details modal open."
           }
         ]
+      },
+      "overrides": {
+        "firmware": {
+          "fonts": {
+            "mediaCoverArtArtist": "font_media_control_title"
+          }
+        }
       }
     },
     "tuya-t3e": {

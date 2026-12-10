@@ -90,17 +90,19 @@ substitutions:
   cover_art_square_overlay: "false"
   cover_art_live_image_updates: "false"
   battery_status_apply_code: ""
+  clock_bar_battery_label: "nullptr"
   battery_status_hide_code: ""
   image_card_slot_capacity: "6"
 
 esphome:
   build_flags:
+    - "-DESPCONTROL_UI_PROFILE_WAVESHARE_ESP32_P4_TOUCH_LCD_7B_REV3"
     - "-DESPCONTROL_IMAGE_CARD_MAX_CONTEXTS=${image_card_slot_capacity}"
 
 packages:
   upstream_a:
     url: https://github.com/jtenniswood/espcontrol
-    ref: v2.16.1
+    ref: v2.18.1
     refresh: 1d
     files:
       - common/config/entity_names.yaml
@@ -108,7 +110,7 @@ packages:
   network_coprocessor: !include device/network_coprocessor.yaml
   upstream_b:
     url: https://github.com/jtenniswood/espcontrol
-    ref: v2.16.1
+    ref: v2.18.1
     refresh: 1d
     files:
       - common/device/esp32_c6_firmware_update${esp32_c6_firmware_update_package_suffix}.yaml
@@ -116,7 +118,7 @@ packages:
   fonts_device: !include device/fonts.yaml
   upstream_c:
     url: https://github.com/jtenniswood/espcontrol
-    ref: v2.16.1
+    ref: v2.18.1
     refresh: 1d
     files:
       - common/theme/button.yaml
@@ -182,7 +184,7 @@ packages:
 
 # --- community hosting overrides ---
 web_server:
-  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=8a3adb4976b4
+  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=d6f7c289dfcb
 
 update:
   - id: !extend firmware_update

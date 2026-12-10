@@ -42,6 +42,7 @@ jobs:
           python3 community/scripts/check_device_docs_naming.py --self-test
           python3 community/scripts/check_capability_docs.py --self-test
           python3 community/scripts/check_generated_blocks.py --self-test
+          python3 community/scripts/generate_ui_limits.py --self-test
           python3 community/scripts/postprocess_www.py --self-test
           python3 community/scripts/generate_issue_labels.py --self-test
           python3 community/scripts/label_issue.py --self-test
@@ -174,6 +175,8 @@ jobs:
         run: python3 community/scripts/vendor_common.py --source .assembly --check
       - name: Generated-block drift check
         run: python3 community/scripts/check_generated_blocks.py
+      - name: Community UI-limits adapter check
+        run: python3 community/scripts/generate_ui_limits.py --check
 
   compile:
     runs-on: ubuntu-latest

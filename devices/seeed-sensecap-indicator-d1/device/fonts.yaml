@@ -57,7 +57,8 @@ font:
       - file: "gfonts://Heebo@Light"
         glyphs: !include ../../../common/assets/hebrew_glyphs.yaml
 
-  # Media control modal title
+  # Media control modal title. Also used for the cover-art screensaver artist
+  # (identical 40px Roboto Light), so only one copy is stored in flash.
   - file: "gfonts://Roboto@Light"
     id: font_media_control_title
     size: 40
@@ -71,17 +72,8 @@ font:
   - file: "gfonts://Roboto@Light"
     id: font_cover_art_title
     size: 70
-    bpp: 4
-    glyphs: !include ../../../common/assets/text_glyphs.yaml
-    extras:
-      - file: "gfonts://Heebo@Light"
-        glyphs: !include ../../../common/assets/hebrew_glyphs.yaml
-
-  # Media cover-art screensaver artist
-  - file: "gfonts://Roboto@Light"
-    id: font_cover_art_artist
-    size: 40
-    bpp: 4
+    # 2bpp saves ~0.3 MB of flash image (D1's app partition is nearly full)
+    bpp: 2
     glyphs: !include ../../../common/assets/text_glyphs.yaml
     extras:
       - file: "gfonts://Heebo@Light"

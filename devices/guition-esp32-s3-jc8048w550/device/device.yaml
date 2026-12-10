@@ -9,7 +9,7 @@
 
 substitutions:
   espcontrol_component_url: "https://github.com/jtenniswood/espcontrol"
-  espcontrol_component_ref: "v2.16.1"
+  espcontrol_component_ref: "v2.18.1"
   icon_font_file: "https://raw.githubusercontent.com/jtenniswood/espcontrol/${espcontrol_component_ref}/common/assets/fonts/espcontrol-icons.ttf"
 
 # ---------------------------------------------------------------------------
@@ -63,6 +63,15 @@ external_components:
       path: components
     components: [espcontrol, web_server_idf, artwork_image]
     refresh: 1s
+  # Community adapter: upstream's published UI-limits header lacks community
+  # slugs (see community/scripts/generate_ui_limits.py). Resolved relative to
+  # this file, so it follows the same repo ref as the package that imported it.
+  - source:
+      type: local
+      path: ../../../community/components
+    components: [espcontrol_community]
+
+espcontrol_community:
 
 espcontrol:
   id: espcontrol_app

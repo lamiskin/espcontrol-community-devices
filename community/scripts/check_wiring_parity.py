@@ -86,6 +86,9 @@ CALL_NOISE = frozenset({
 ACCEPTED_DIVERGENCE = {}
 
 
+NATIVE_REFRESH_RE = re.compile(r"\bnative\s*->\s*refresh\s*\(")
+
+
 def load_devices():
     with open(DEVICES_JSON, encoding="utf-8") as f:
         return json.load(f)["devices"]
@@ -145,8 +148,12 @@ def check_device(slug, entry, sensors_text, reference_text):
 
     called = helpers_called(block)   # apply_button_grid scope only
 
-    # 1. Rotation implies rebuild-on-refresh.
-    if rotation_enabled(entry):
+    # 1. Rotation implies rebuild-on-refresh. Since v2.17.0 the generated
+    #    wiring refreshes through the native page runtime
+    #    (`native->refresh(...)`), which owns the rebuild, so the legacy
+    #    grid_rebuild_all / refreshRebuildsSubpages requirement only applies
+    #    to the pre-native REFRESH/SUBPAGE wiring.
+    if rotation_enabled(entry) and not NATIVE_REFRESH_RE.search(block):
         if not refresh_rebuilds_subpages(entry):
             problems.append(
                 f"{slug}: rotation is enabled but "
@@ -371,6 +378,16 @@ def self_test():
     problems = check_device("dev-b", rotating_set, REF_OK, REF_OK)
     assert problems == [], problems
     print("  ✓ Correctly wired device passes")
+
+    # 2b. v2.17.0+ native wiring owns the rebuild: a rotating device whose
+    #     apply_button_grid calls native->refresh needs neither the flag nor
+    #     grid_rebuild_all.
+    dev_native = REF_OK.replace(
+        "grid_rebuild_all(slots, cfg, sp_cfgs,",
+        "native->refresh(cfg, id(button_on_color).state); (slots, cfg, sp_cfgs,")
+    problems = check_device("dev-n", rotating_unset, dev_native, dev_native)
+    assert problems == [], problems
+    print("  ✓ Native-refresh wiring satisfies the rotation rule")
 
     # 3. Flag set but sensors.yaml not regenerated yet.
     problems = check_device("dev-c", rotating_set, DEV_STALE, REF_OK)
