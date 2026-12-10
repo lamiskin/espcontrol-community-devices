@@ -86,7 +86,12 @@ substitutions:
   cover_art_square_overlay: "false"
   cover_art_live_image_updates: "false"
   battery_status_apply_code: ""
+  clock_bar_battery_label: "nullptr"
   battery_status_hide_code: ""
+
+esphome:
+  build_flags:
+    - "-DESPCONTROL_UI_PROFILE_M5STACK_ESP32_P4_TAB5"
 
 packages:
   upstream_a:

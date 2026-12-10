@@ -43,6 +43,7 @@ substitutions:
   clock_bar_visual_gap: "8"
   voice_clock_bar_hide_code: ""
   battery_status_apply_code: ""
+  clock_bar_battery_label: "nullptr"
   battery_status_hide_code: ""
   voice_clock_bar_apply_code: ""
   navigate_voice_target_code: |-
@@ -87,6 +88,10 @@ substitutions:
   cover_art_text_color: "0xFFFFFF"
   cover_art_square_overlay: "true"
   cover_art_live_image_updates: "false"
+
+esphome:
+  build_flags:
+    - "-DESPCONTROL_UI_PROFILE_TUYA_T3E"
 
 packages:
   upstream_a:
