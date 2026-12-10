@@ -4,6 +4,12 @@
 // Community device rows of upstream's device_ui_limits_generated.h, which
 // the published upstream header does not contain. Force-included for C++
 // translation units by the espcontrol_community component.
+// Force-included into every C++ translation unit, including ESP-IDF's own
+// components, which do not have ESPHome's src/ on their include path. Do
+// nothing there: only translation units that can see the espcontrol
+// component need the limits.
+#if defined(__cplusplus) && defined(__has_include)
+#if __has_include("esphome/components/espcontrol/device_ui_limits.h")
 #include "esphome/components/espcontrol/device_ui_limits.h"
 
 // A profile upstream already knows (a graduated device) wins.
@@ -246,3 +252,5 @@ inline constexpr DeviceUiLimits DEVICE_UI_LIMITS = COMMUNITY_UI_PROFILES[13];
 }  // namespace espcontrol
 #endif
 #endif  // !ESPCONTROL_DEVICE_UI_SLOT_COUNT
+#endif  // __has_include("esphome/components/espcontrol/device_ui_limits.h")
+#endif  // __cplusplus
