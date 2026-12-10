@@ -120,6 +120,17 @@ jobs:
           python3 community/scripts/bump_refs.py \
             ${{ needs.check-upstream.outputs.new_ref }} \
             --sha ${{ needs.check-upstream.outputs.new_sha }}
+      - name: Refresh community UI-limits adapter
+        run: |
+          source .github/scripts/retry.sh
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          python3 community/scripts/generate_ui_limits.py
+          if ! git diff --quiet -- community/components/; then
+            git add community/components/
+            git commit -m "chore: refresh community UI-limits adapter for ${{ needs.check-upstream.outputs.new_ref }}"
+            retry git push
+          fi
       - name: Refresh UI cache stamp
         run: |
           # bump_refs.py just changed community/upstream-ref.txt, a

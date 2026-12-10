@@ -193,6 +193,18 @@ def copy_overlay(slugs):
             status(f"  builds/{fname} -> .assembly/builds/{fname}")
             shutil.copy2(build_file, dst_path)
 
+    # Community external components (the UI-limits adapter). Device YAML
+    # references them as ../../../community/components, relative to
+    # devices/<slug>/device/, so they must exist at the same place in the tree.
+    components_src = os.path.join(COMMUNITY_DIR, "components")
+    if os.path.isdir(components_src):
+        components_dst = os.path.join(ASSEMBLY_DIR, "community", "components")
+        if os.path.exists(components_dst):
+            shutil.rmtree(components_dst)
+        shutil.copytree(components_src, components_dst,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        status("  community/components/ -> .assembly/community/components/")
+
     status("Overlay copy complete.")
 
 

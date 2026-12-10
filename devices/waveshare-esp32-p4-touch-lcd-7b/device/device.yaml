@@ -73,6 +73,15 @@ external_components:
       path: components
     components: [espcontrol, web_server_idf, artwork_image]
     refresh: 1s
+  # Community adapter: upstream's published UI-limits header lacks community
+  # slugs (see community/scripts/generate_ui_limits.py). Resolved relative to
+  # this file, so it follows the same repo ref as the package that imported it.
+  - source:
+      type: local
+      path: ../../../community/components
+    components: [espcontrol_community]
+
+espcontrol_community:
 
 espcontrol:
   id: espcontrol_app
