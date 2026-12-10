@@ -82,7 +82,7 @@ substitutions:
   cover_art_title_font: "font_cover_art_title"
   cover_art_title_max_height: "330"
   cover_art_title_line_space: "0"
-  cover_art_artist_font: "font_cover_art_artist"
+  cover_art_artist_font: "font_media_control_title"
   cover_art_artist_pad_top: "6"
   cover_art_artist_long_mode: "dot"
   cover_art_time_font: "font_cover_art_time"
@@ -167,7 +167,7 @@ packages:
 
 # --- community hosting overrides ---
 web_server:
-  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=39b38bf65140
+  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=d6f7c289dfcb
 
 update:
   - id: !extend firmware_update
