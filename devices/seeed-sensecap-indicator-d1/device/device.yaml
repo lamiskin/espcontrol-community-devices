@@ -23,6 +23,12 @@ esp32:
     version: 5.5.2
     source: https://github.com/pioarduino/esp-idf/releases/download/v5.5.2/esp-idf-v5.5.2.tar.xz
     platform_version: 55.03.37
+    # SILENT assertions drop the assert() message strings from the image
+    # (measured -57.7 KB on this board's tight 0x3c0000 app partition). A
+    # failed assertion still checks and aborts; it just no longer prints the
+    # expression text.
+    advanced:
+      assertion_level: SILENT
     sdkconfig_options:
       # The S3 display stack leaves little internal RAM for HTTPS OTA checks.
       # Allocate mbedTLS buffers from PSRAM so firmware downloads can connect.
