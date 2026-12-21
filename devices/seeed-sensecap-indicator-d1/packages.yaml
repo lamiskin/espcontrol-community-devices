@@ -151,7 +151,6 @@ packages:
       - common/addon/backlight_schedule.yaml
       - common/addon/network.yaml
       - common/addon/memory_diagnostics.yaml
-      - common/addon/firmware_update.yaml
       - common/device/screen_loading.yaml
       - common/device/screen_wifi_setup.yaml
       - common/device/screen_ha_setup.yaml
@@ -164,6 +163,7 @@ packages:
   camera_stub: !include device/camera_screensaver_stub.yaml
   lvgl: !include device/lvgl.yaml
   sensors: !include device/sensors.yaml
+  firmware_update: !include ../../community/addon/firmware_update.yaml
 
 # --- community hosting overrides ---
 web_server:

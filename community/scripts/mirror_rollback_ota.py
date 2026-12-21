@@ -2,7 +2,8 @@
 """
 mirror_rollback_ota.py – Copy ota.bin onto Pages for a handful of releases
 so the panel's web UI can install a *specific* version without hitting
-GitHub's release-download CORS wall (issue #104).
+GitHub's release-download CORS wall (issue #104). Also writes the
+stable/{native,versions}.json aliases the upstream v2.19 web UI expects.
 
 The panel's "Previous firmware" rollback picker and preview installs work by
 having the BROWSER download the .ota.bin (from versions.json's absolute
@@ -126,6 +127,47 @@ def mirror_slug(slug, firmware_root, assets_dir, mirror_tags, site_url=SITE_URL)
     return changed, warnings
 
 
+def write_stable_aliases(slug, firmware_root, site_url=SITE_URL):
+    """Expose the current stable feed at the channel paths the v2.19 web UI reads.
+
+    Upstream's v2.19 web UI fetches firmware/<slug>/stable/{native.json,
+    versions.json}. Keep the existing immutable manifest.json/versions.json
+    untouched, and publish copies under stable/ with the manifest's ota.path
+    pointed at the CORS-safe Pages mirror produced by mirror_slug().
+    """
+    slug_dir = os.path.join(firmware_root, slug)
+    manifest_path = os.path.join(slug_dir, "manifest.json")
+    versions_path = os.path.join(slug_dir, "versions.json")
+    if not os.path.isfile(manifest_path) or not os.path.isfile(versions_path):
+        return False
+    with open(versions_path, encoding="utf-8") as f:
+        versions = json.load(f)
+    entries = versions.get("versions", []) if isinstance(versions, dict) else []
+    if not entries:
+        return False
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    first = entries[0] if isinstance(entries[0], dict) else {}
+    first_ota = first.get("ota") if isinstance(first.get("ota"), dict) else None
+    if first_ota:
+        for build in manifest.get("builds", []):
+            if isinstance(build, dict) and isinstance(build.get("ota"), dict):
+                build["ota"]["path"] = first_ota.get("path", build["ota"].get("path", ""))
+                build["ota"]["md5"] = first_ota.get("md5", build["ota"].get("md5", ""))
+                if first.get("release_url"):
+                    build["ota"]["release_url"] = first["release_url"]
+                break
+    stable_dir = os.path.join(slug_dir, "stable")
+    os.makedirs(stable_dir, exist_ok=True)
+    with open(os.path.join(stable_dir, "native.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+    with open(os.path.join(stable_dir, "versions.json"), "w", encoding="utf-8") as f:
+        json.dump(versions, f, indent=2)
+        f.write("\n")
+    return True
+
+
 def run(firmware_root, assets_dir, mirror_tags, devices, site_url=SITE_URL):
     mirror_tags = set(mirror_tags)
     mirrored, warnings = [], []
@@ -133,6 +175,7 @@ def run(firmware_root, assets_dir, mirror_tags, devices, site_url=SITE_URL):
         changed, slug_warnings = mirror_slug(
             slug, firmware_root, assets_dir, mirror_tags, site_url)
         warnings.extend(slug_warnings)
+        write_stable_aliases(slug, firmware_root, site_url)
         if changed:
             mirrored.append(slug)
     for msg in warnings:
@@ -180,6 +223,11 @@ def self_test():
                 entry("v1.1.0", "tag-missing-asset"),
                 entry("v1.0.0", "tag-old"),
             ]), f)
+        with open(os.path.join(firmware_root, "demo", "manifest.json"), "w") as f:
+            json.dump({"version": "v1.2.0", "builds": [{"ota": {
+                "path": f"{REPO_URL}/releases/download/tag-new/demo.ota.bin",
+                "md5": "0" * 32,
+                "release_url": f"{REPO_URL}/releases/tag/tag-new"}}]}, f)
 
         os.makedirs(os.path.join(assets_dir, "tag-new"), exist_ok=True)
         with open(os.path.join(assets_dir, "tag-new", "demo.ota.bin"), "wb") as f:
@@ -216,6 +264,16 @@ def self_test():
         if os.path.isfile(dest):
             with open(dest, "rb") as f:
                 check("copied binary content mismatch", f.read() == b"firmware-bytes")
+        stable_manifest_path = os.path.join(firmware_root, "demo", "stable", "native.json")
+        stable_versions_path = os.path.join(firmware_root, "demo", "stable", "versions.json")
+        check("stable/native.json missing", os.path.isfile(stable_manifest_path))
+        check("stable/versions.json missing", os.path.isfile(stable_versions_path))
+        if os.path.isfile(stable_manifest_path):
+            with open(stable_manifest_path) as f:
+                stable_manifest = json.load(f)
+            check("stable/native.json ota.path not mirrored",
+                  stable_manifest["builds"][0]["ota"]["path"]
+                  == f"{SITE_URL}/firmware/demo/history/tag-new/demo.ota.bin")
 
         # Idempotent: a second run over the same tree is a no-op (already
         # mirrored entries are detected by their Pages URL and skipped).

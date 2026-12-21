@@ -150,6 +150,20 @@ def convert_packages_content(content: str, pin: str) -> str:
             # Comments and blank lines - skip them (they'll be regenerated structurally)
             continue
 
+        # Upstream v2.19's dynamic release-channel firmware_update conflicts
+        # with community's static Pages manifest feed; use the community
+        # static override instead of the upstream addon.
+        simple_inc = RE_SIMPLE_INCLUDE.match(line)
+        if simple_inc and simple_inc.group(3).strip() in (
+            '../../common/addon/firmware_update.yaml',
+            '../../common/addon/firmware_update${firmware_update_package_suffix}.yaml',
+        ):
+            local_path = simple_inc.group(3).strip().replace(
+                '../../common/addon/', '../../community/addon/')
+            entries.append(('local', 'firmware_update',
+                            f'  firmware_update: !include {local_path}'))
+            continue
+
         parsed = parse_include_line(line)
         entries.append(parsed)
 
@@ -331,6 +345,8 @@ def self_test():
     assert "# --- community hosting overrides ---" in result, "Missing overrides comment"
     assert PAGES_URL in result, "Missing pages URL"
     assert "!extend firmware_update" in result, "Missing firmware update override"
+    assert "firmware_update: !include ../../community/addon/firmware_update.yaml" in result, \
+        "Missing community static firmware update include"
     print("  ✓ Community hosting overrides present")
 
     # Check upstream URL and ref
