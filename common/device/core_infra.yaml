@@ -14,12 +14,36 @@ esphome:
   on_boot:
     - priority: -100
       then:
-        - lambda: espcontrol::configure_display_capture(id(my_display), id(main_lvgl));
+        - lambda: |-
+            espcontrol::configure_display_capture(id(my_display), id(main_lvgl));
+            if (!espcontrol::display_touch_input().attach(*id(main_lvgl), *id(main_lvgl_touch), *id(my_touchscreen))) {
+              ESP_LOGW("touch", "Buffered input unavailable, keeping ESPHome touch handling");
+            }
+
+# Experimental discovery advertisement for the local EspControl integration.
+# ESPHome's normal `_esphomelib` service remains enabled for rollback and
+# existing installs; the additional service is what the POC config flow filters.
+mdns:
+  services:
+    - service: "_espcontrol"
+      protocol: "_tcp"
+      port: 6053
+      txt:
+        protocol: "1"
+        device_id: !lambda 'return get_mac_address();'
+        model: "${device_slug}"
+        web_port: "80"
 
 # This invisible widget enables LVGL's QR-code component in the configuration
 # ESPHome generates for every display. Build flags cannot enable LVGL features
 # because ESPHome's generated lv_conf.h deliberately overrides them.
 lvgl:
+  touchscreens:
+    - touchscreen_id: my_touchscreen
+      id: main_lvgl_touch
+      long_press_time: 3s
+  on_pause:
+    - lambda: espcontrol::display_touch_input().pause();
   top_layer:
     widgets:
       - qrcode:
@@ -283,6 +307,8 @@ select:
       - lambda: |-
           id(home_assistant_artwork_endpoint_mode).publish_state(x);
           id(cover_art_resolve_home_assistant_base_url).execute();
+          id(home_assistant_artwork_endpoint_status).update();
+          id(home_assistant_artwork_endpoint_health).update();
 
   - platform: template
     name: "${entity_home_assistant_artwork_protocol}"
@@ -345,6 +371,16 @@ text:
           id(cover_art_resolve_home_assistant_base_url).execute();
 
 text_sensor:
+  - platform: template
+    name: "Current page"
+    id: current_dashboard_page
+    icon: "mdi:page-layout-body"
+    update_interval: 1s
+    lambda: |-
+      const auto page = navigation_visible_dashboard_page(id(main_page)->obj);
+      if (page.empty() || page == id(current_dashboard_page).state) return {};
+      return page;
+
   - platform: template
     name: "${entity_home_assistant_artwork_endpoint_health}"
     internal: true

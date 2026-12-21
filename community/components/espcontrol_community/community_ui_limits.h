@@ -62,6 +62,7 @@ inline constexpr DeviceCardTypeSupport COMMUNITY_UI_CARD_TYPES_0[] = {
     {"wifi_qr_card", true},
     {"weather_forecast", true},
     {"flights", true},
+    {"gpio_relay", true},
 };
 
 inline constexpr DeviceCardTypeSupport COMMUNITY_UI_CARD_TYPES_1[] = {
@@ -109,6 +110,7 @@ inline constexpr DeviceCardTypeSupport COMMUNITY_UI_CARD_TYPES_1[] = {
     {"wifi_qr", true},
     {"wifi_qr_card", true},
     {"flights", true},
+    {"gpio_relay", true},
 };
 
 inline constexpr DeviceCardTypeSupport COMMUNITY_UI_CARD_TYPES_2[] = {
@@ -155,6 +157,7 @@ inline constexpr DeviceCardTypeSupport COMMUNITY_UI_CARD_TYPES_2[] = {
     {"wifi_qr", true},
     {"wifi_qr_card", true},
     {"flights", true},
+    {"gpio_relay", true},
 };
 
 inline constexpr DeviceUiLimits COMMUNITY_UI_PROFILES[] = {
