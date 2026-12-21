@@ -311,6 +311,20 @@ display:
     data_rate: 40MHz
     update_interval: never
     auto_clear_enabled: false
+    # The AXS15231B has no hardware reset line on this board and ESPHome's
+    # JC3248W535 model skips SWRESET (no_swreset). Software-reset the panel
+    # on every boot, then re-send the vendor unlock/register commands: wake
+    # with SLPOUT, issue SWRESET, wait for the reset to settle, then restore
+    # the vendor register state. The driver appends its pixel-format,
+    # SLPOUT and DISPON tail afterwards.
+    init_sequence:
+      - [0x11]
+      - delay 20ms
+      - [0x01]
+      - delay 120ms
+      - [0xBB, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5A, 0xA5]
+      - [0xC1, 0x33]
+      - [0xBB, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 
 # ---------------------------------------------------------------------------
 # LVGL base (display binding, must be before any page definitions)
