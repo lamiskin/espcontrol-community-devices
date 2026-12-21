@@ -100,10 +100,9 @@ jobs:
           DEVICES=$(python3 -c "import json; print(json.dumps(json.load(open('community/devices.json'))['devices']))")
           echo "devices=$DEVICES" >> $GITHUB_OUTPUT
 
-  # Only step that needs write access to create the branch. Runs before any
-  # third-party code (upstream generators, esphome) executes, so a
-  # compromised dependency later in the pipeline never runs alongside this
-  # token.
+  # Creates the bump branch before any third-party code (upstream
+  # generators, esphome) executes, so a compromised dependency later in the
+  # pipeline never runs alongside this token.
   push:
     runs-on: ubuntu-latest
     needs: check-upstream
@@ -120,17 +119,6 @@ jobs:
           python3 community/scripts/bump_refs.py \
             ${{ needs.check-upstream.outputs.new_ref }} \
             --sha ${{ needs.check-upstream.outputs.new_sha }}
-      - name: Refresh community UI-limits adapter
-        run: |
-          source .github/scripts/retry.sh
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          python3 community/scripts/generate_ui_limits.py
-          if ! git diff --quiet -- community/components/; then
-            git add community/components/
-            git commit -m "chore: refresh community UI-limits adapter for ${{ needs.check-upstream.outputs.new_ref }}"
-            retry git push
-          fi
       - name: Refresh UI cache stamp
         run: |
           # bump_refs.py just changed community/upstream-ref.txt, a
@@ -151,9 +139,10 @@ jobs:
           retry git push -u origin "$BRANCH"
 
   # Clones upstream and runs its generator scripts — third-party code. Keeps
-  # write access (needed only to push the vendored-common refresh) but
-  # nothing beyond assemble/vendor runs here, so this token is never live
-  # alongside the esphome compiler.
+  # write access (needed only to push assembly outputs: the UI-limits
+  # adapter, vendored common and cache stamp) but nothing beyond
+  # assemble/vendor runs here, so this token is never live alongside the
+  # esphome compiler.
   assemble:
     runs-on: ubuntu-latest
     needs: [check-upstream, push]
@@ -168,6 +157,8 @@ jobs:
     outputs:
       generators_ok: ${{ steps.assemble.outputs.generators_ok }}
       generator_report: ${{ steps.assemble.outputs.generator_report }}
+      adapter_ok: ${{ steps.adapter.outputs.ok }}
+      adapter_report: ${{ steps.adapter.outputs.report }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -212,13 +203,52 @@ jobs:
       - name: Fail if the upstream generators died
         # A step of its own, so the outputs above are published before the
         # job goes red — the PR body needs them to say what failed. It sits
-        # before "Refresh vendored common" so that step never runs against
-        # a half-generated tree.
+        # before the adapter and vendored-common refreshes so those never run
+        # against a half-generated tree.
         run: |
           if [ "${{ steps.assemble.outputs.generators_ok }}" != "true" ]; then
             echo "::error::Upstream's generators failed — the device blocks at this ref are stale, and a compile against them would prove nothing."
             exit 1
           fi
+      - name: Refresh community UI-limits adapter
+        id: adapter
+        # generate_ui_limits.py reads upstream's assembled generator output
+        # (.assembly/components/espcontrol/device_ui_limits_generated.h), so
+        # it has to run here after Assemble — the push job never creates
+        # .assembly.
+        run: |
+          source .github/scripts/retry.sh
+          set +e
+          output=$(python3 community/scripts/generate_ui_limits.py 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "ok=true" >> $GITHUB_OUTPUT
+          else
+            echo "ok=false" >> $GITHUB_OUTPUT
+          fi
+          report=$(printf '%s\n' "$output" | tail -40)
+          # Heredoc form: the adapter output is multi-line, and the
+          # delimiter keeps it intact in the job output.
+          delimiter="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+          {
+            echo "report<<$delimiter"
+            printf '%s\n' "$report"
+            echo "$delimiter"
+          } >> $GITHUB_OUTPUT
+          if [ "$status" -eq 0 ] && ! git diff --quiet -- community/components/; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add community/components/
+            git commit -m "chore: refresh community UI-limits adapter for ${{ needs.check-upstream.outputs.new_ref }}"
+            retry git push
+          fi
+      - name: Fail if the UI-limits adapter failed
+        if: steps.adapter.outputs.ok != 'true'
+        run: |
+          echo "::error::Community UI-limits adapter refresh failed — community_ui_limits.h is stale and the bump cannot be trusted until it regenerates."
+          exit 1
       - name: Refresh vendored common
         run: |
           source .github/scripts/retry.sh
@@ -371,6 +401,9 @@ jobs:
           # the shell.
           GENERATORS_OK: ${{ needs.assemble.outputs.generators_ok }}
           GENERATOR_REPORT: ${{ needs.assemble.outputs.generator_report }}
+          ASSEMBLE_RESULT: ${{ needs.assemble.result }}
+          ADAPTER_OK: ${{ needs.assemble.outputs.adapter_ok }}
+          ADAPTER_REPORT: ${{ needs.assemble.outputs.adapter_report }}
           INCLUDE_REPORT: ${{ needs.parity.outputs.include_report }}
           WIRING_REPORT: ${{ needs.parity.outputs.wiring_report }}
           COMPILE_RESULT: ${{ needs.compile.result }}
@@ -394,6 +427,8 @@ jobs:
             # blocks still compile, so a compile result would prove nothing
             # about the new upstream — no device is claimed here.
             printf '%s\n' "- Compile matrix did not run: the assembly did not complete (upstream's generators failed), so the device blocks at this ref are stale and a compile result would prove nothing about the new upstream." >> "$RESULTS_FILE"
+          elif [ "$ASSEMBLE_RESULT" != "success" ]; then
+            printf '%s\n' "- Compile matrix did not run: the assemble job failed (see the assembly report above), so the branch was not compiled." >> "$RESULTS_FILE"
           elif [ "$COMPILE_RESULT" = "skipped" ]; then
             printf '%s\n' "- Compile matrix did not run (compile job result: $COMPILE_RESULT)." >> "$RESULTS_FILE"
           else
@@ -438,6 +473,24 @@ jobs:
               fi
               echo '```'
             fi
+            if [ "$GENERATORS_OK" = "true" ] && [ "$ASSEMBLE_RESULT" != "success" ]; then
+              echo
+              echo "### Assembly Failed"
+              echo
+              if [ "$ADAPTER_OK" = "false" ]; then
+                echo "❌ The community UI-limits adapter refresh failed after the upstream generators completed — \`community_ui_limits.h\` was not refreshed."
+              else
+                echo "❌ The assemble job failed after the upstream generators completed (see the assemble job logs)."
+              fi
+              echo
+              echo '```'
+              if [ -n "$ADAPTER_REPORT" ]; then
+                printf '%s\n' "$ADAPTER_REPORT" | tail -40 || true
+              else
+                echo "(no adapter output captured)"
+              fi
+              echo '```'
+            fi
             echo
             echo "### Compile Results"
             echo
@@ -473,3 +526,110 @@ jobs:
             --title "chore: bump upstream ref to $NEW_REF" \
             --label "ref-bump" \
             --body-file "$BODY_FILE"
+
+  # A scheduled ref bump fails red in Actions, but that was not noticed for
+  # days when the push or assemble stage broke before a PR could be opened.
+  # Track the failure in one issue (commenting on repeat failures and closing
+  # it when a bump completes) so it is visible without watching Actions.
+  report-failure:
+    runs-on: ubuntu-latest
+    needs: [check-upstream, push, assemble, parity, compile, open-pr]
+    if: always()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open or close the ref-bump failure issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECK_RESULT: ${{ needs.check-upstream.result }}
+          NEEDS_BUMP: ${{ needs.check-upstream.outputs.needs_bump }}
+          CURRENT_REF: ${{ needs.check-upstream.outputs.current_ref }}
+          NEW_REF: ${{ needs.check-upstream.outputs.new_ref }}
+          NEW_SHA: ${{ needs.check-upstream.outputs.new_sha }}
+          PUSH_RESULT: ${{ needs.push.result }}
+          ASSEMBLE_RESULT: ${{ needs.assemble.result }}
+          PARITY_RESULT: ${{ needs.parity.result }}
+          COMPILE_RESULT: ${{ needs.compile.result }}
+          OPEN_PR_RESULT: ${{ needs.open-pr.result }}
+          GENERATORS_OK: ${{ needs.assemble.outputs.generators_ok }}
+          GENERATOR_REPORT: ${{ needs.assemble.outputs.generator_report }}
+          ADAPTER_OK: ${{ needs.assemble.outputs.adapter_ok }}
+          ADAPTER_REPORT: ${{ needs.assemble.outputs.adapter_report }}
+        run: |
+          source .github/scripts/retry.sh
+          ISSUE_TITLE="[infra] community ref bump failed"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+          # A successful no-op scheduled run (nothing newer upstream) is not
+          # a failure.
+          if [ "$CHECK_RESULT" = "success" ] && [ "$NEEDS_BUMP" != "true" ]; then
+            exit 0
+          fi
+
+          FAILED=""
+          for entry in \
+            "check-upstream:$CHECK_RESULT" \
+            "push:$PUSH_RESULT" \
+            "assemble:$ASSEMBLE_RESULT" \
+            "parity:$PARITY_RESULT" \
+            "compile:$COMPILE_RESULT" \
+            "open-pr:$OPEN_PR_RESULT"; do
+            name="${entry%%:*}"
+            result="${entry#*:}"
+            case "$result" in
+              success|skipped) ;;
+              *) FAILED="${FAILED}- \`$name\`: $result"$'\n' ;;
+            esac
+          done
+
+          EXISTING=$(retry gh issue list --state open --search "\"$ISSUE_TITLE\" in:title" --json number --jq '.[0].number' 2>/dev/null || true)
+
+          if [ -n "$FAILED" ]; then
+            BODY=$(mktemp)
+            {
+              echo "Community Ref Bump failed on $(date -u +%Y-%m-%d)."
+              echo
+              if [ -n "$NEW_REF" ]; then
+                echo "Target: \`$CURRENT_REF\` -> \`$NEW_REF\` (resolved commit \`$NEW_SHA\`)"
+              else
+                echo "Target: still pinned at \`$CURRENT_REF\`"
+              fi
+              echo
+              echo "Failed jobs:"
+              echo
+              printf '%s' "$FAILED"
+              if [ "$PUSH_RESULT" = "success" ]; then
+                echo
+                echo "Skipped jobs did not run because an earlier job failed; the branch \`ref-bump/$NEW_REF\` may still exist and must be inspected or removed before the next run."
+              fi
+              if [ "$GENERATORS_OK" = "false" ] && [ -n "$GENERATOR_REPORT" ]; then
+                echo
+                echo "### Upstream generator output"
+                echo
+                echo '```'
+                printf '%s\n' "$GENERATOR_REPORT" | tail -30 || true
+                echo '```'
+              fi
+              if [ "$ADAPTER_OK" = "false" ] && [ -n "$ADAPTER_REPORT" ]; then
+                echo
+                echo "### UI-limits adapter output"
+                echo
+                echo '```'
+                printf '%s\n' "$ADAPTER_REPORT" | tail -30 || true
+                echo '```'
+              fi
+              echo
+              echo "Run: $RUN_URL"
+            } > "$BODY"
+            if [ -z "$EXISTING" ] || [ "$EXISTING" = "null" ]; then
+              retry gh issue create --title "$ISSUE_TITLE" --body-file "$BODY" --label "sync-broken"
+            else
+              retry gh issue comment "$EXISTING" --body-file "$BODY"
+            fi
+          elif [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+            retry gh issue close "$EXISTING" --comment "Community ref bump to \`$NEW_REF\` succeeded as of $(date -u +%Y-%m-%d).
+
+              Run: $RUN_URL"
+          fi
