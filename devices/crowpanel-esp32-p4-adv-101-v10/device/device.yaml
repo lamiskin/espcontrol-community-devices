@@ -383,9 +383,6 @@ lvgl:
   displays: my_display
   rotation: 0
   byte_order: little_endian
-  touchscreens:
-    - touchscreen_id: my_touchscreen
-      long_press_time: 3s
 
 # The panel scans natively in landscape the right way up, so the rotation
 # select maps straight through to the LVGL rotation with no offset - unlike

@@ -391,9 +391,6 @@ lvgl:
   # (the Guition panel this config descends from is mounted inverted).
   rotation: 0
   byte_order: little_endian
-  touchscreens:
-    - touchscreen_id: my_touchscreen
-      long_press_time: 3s
 
 script:
   - id: apply_screen_rotation

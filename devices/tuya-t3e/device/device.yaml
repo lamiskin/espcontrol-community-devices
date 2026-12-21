@@ -551,6 +551,3 @@ lvgl:
   buffer_size: 12%
   displays: my_display
   rotation: 180
-  touchscreens:
-    - touchscreen_id: my_touchscreen
-      long_press_time: 3s

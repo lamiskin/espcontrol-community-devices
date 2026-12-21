@@ -401,9 +401,6 @@ lvgl:
   displays: my_display
   rotation: 270
   byte_order: little_endian
-  touchscreens:
-    - touchscreen_id: my_touchscreen
-      long_press_time: 3s
 
 # ---------------------------------------------------------------------------
 # WiFi power / antenna switches (via the I2C GPIO expanders)

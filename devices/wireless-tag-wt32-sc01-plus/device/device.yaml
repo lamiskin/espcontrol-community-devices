@@ -327,9 +327,6 @@ lvgl:
   buffer_size: 12%
   displays: my_display
   rotation: 90
-  touchscreens:
-    - touchscreen_id: my_touchscreen
-      long_press_time: 3s
 
 script:
   - id: s3_backlight_sweep_test
