@@ -8,3 +8,4 @@
 # screensaver_camera_supported is "false" so the web UI does not offer Camera.
 common/device/screen_camera_screensaver.yaml            # missing: no flash headroom to build the camera screensaver
 common/device/screen_camera_screensaver_disabled.yaml   # extra: upstream's no-op stub in its place
+common/addon/firmware_update.yaml   # missing: replaced by community/addon/firmware_update.yaml (static community Pages manifest; upstream v2.19 dynamic release-channel feed is disabled)

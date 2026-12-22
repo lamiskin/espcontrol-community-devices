@@ -1,0 +1,3 @@
+# Parity exceptions for m5stack-esp32-p4-tab5-v1
+
+common/addon/firmware_update.yaml   # missing: replaced by community/addon/firmware_update.yaml (static community Pages manifest; upstream v2.19 dynamic release-channel feed is disabled)

@@ -44,6 +44,31 @@ REWRITES = [
 ]
 
 # Strings that must remain UNTOUCHED after rewriting — deliberate keeps.
+# Community version tags (e.g. v0.21.0-upstream.v2.19.3-preview.1) are not
+# understood by upstream's bundled release comparator, so the web UI's
+# "Install Update" button never enables. Patch the bundled comparator to also
+# order community tags by community release, pinned upstream version, then
+# stable/preview sequence. Exact-match count 1: fail loudly on upstream drift.
+OLD_COMPARE_JS = (
+    "function pd(e,t){let r=/^v(\\d+)\\.(\\d+)\\.(\\d+)(?:-(?:beta|nightly)\\.(\\d+))?$/,"
+    "a=r.exec(e),i=r.exec(t);if(!a||!i)return null;"
+    "for(let o=1;o<4;o++){let l=Number(i[o])-Number(a[o]);if(l)return l}"
+    "return Number(i[4]??1/0)===Number(a[4]??1/0)?0:Number(i[4]??1/0)-Number(a[4]??1/0)}"
+)
+NEW_COMPARE_JS = (
+    "function pd(e,t){let r=s=>{if(typeof s!=\"string\")return null;s=s.trim();"
+    "let m=/^v(\\d+)\\.(\\d+)\\.(\\d+)-upstream\\.v(\\d+)\\.(\\d+)\\.(\\d+)(?:-preview\\.(\\d+))?$/.exec(s);"
+    "if(m)return{c:[+m[1],+m[2],+m[3]],u:[+m[4],+m[5],+m[6]],pre:m[7]!==undefined,seq:m[7]!==undefined?+m[7]:0};"
+    "m=/^v(\\d+)\\.(\\d+)\\.(\\d+)(?:-(?:beta|nightly)\\.(\\d+))?$/.exec(s);"
+    "if(m)return{c:[+m[1],+m[2],+m[3]],u:null,pre:m[4]!==undefined,seq:m[4]!==undefined?+m[4]:0};return null},"
+    "a=r(e),i=r(t);if(!a||!i||(a.u===null)!==(i.u===null))return null;"
+    "for(let o=0;o<3;o++){let l=i.c[o]-a.c[o];if(l)return l}"
+    "if(a.u!==null)for(let o=0;o<3;o++){let l=i.u[o]-a.u[o];if(l)return l}"
+    "return a.pre===i.pre?(a.pre?i.seq-a.seq:0):(a.pre?1:-1)}"
+)
+COMPARE_CHECKSUM = "function pd(e,t)"
+CODE_REWRITES = [(OLD_COMPARE_JS, NEW_COMPARE_JS, 1)]
+
 MUST_REMAIN = [
     # Deep functional-docs link: functional documentation lives upstream.
     "https://jtenniswood.github.io/espcontrol/card-types/media/",
@@ -104,6 +129,17 @@ def postprocess(content):
         content = content.replace(old, new)
         messages.append(f"rewrote {count}x {old} -> {new}")
 
+    for old, new, expected in CODE_REWRITES:
+        count = content.count(old)
+        if count != expected:
+            raise ValueError(
+                f"expected exactly {expected} occurrence(s) of the release "
+                f"comparator in www.js but found {count} — upstream's web "
+                f"GUI release comparison changed at this pin; update "
+                f"CODE_REWRITES in postprocess_www.py")
+        content = content.replace(old, new)
+        messages.append(f"rewrote {count}x community release comparator")
+
     for keep in MUST_REMAIN:
         if keep not in content:
             raise ValueError(
@@ -122,6 +158,7 @@ def self_test():
         'var fw="https://jtenniswood.github.io/espcontrol/firmware/";'
         'var deep="https://jtenniswood.github.io/espcontrol/card-types/media/#media-content";'
         'var coffee="https://www.buymeacoffee.com/jtenniswood";'
+        + OLD_COMPARE_JS
     )
     failures = []
 
@@ -138,6 +175,8 @@ def self_test():
         failures.append("support button was damaged")
     if MARKER not in out or "community-banner" not in out:
         failures.append("banner not appended")
+    if NEW_COMPARE_JS not in out or OLD_COMPARE_JS in out:
+        failures.append("community release comparator not patched")
 
     out2, msgs = postprocess(out)
     if out2 != out or "already post-processed" not in msgs[0]:
@@ -153,6 +192,12 @@ def self_test():
     try:
         postprocess(fixture + fixture)  # counts doubled
         failures.append("count drift did not raise")
+    except ValueError:
+        pass
+
+    try:
+        postprocess(fixture.replace(OLD_COMPARE_JS, ""))
+        failures.append("missing comparator did not raise")
     except ValueError:
         pass
 

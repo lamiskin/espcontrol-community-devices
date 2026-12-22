@@ -1,0 +1,349 @@
+# =============================================================================
+# FIRMWARE UPDATE - community static-manifest override (based on upstream v2.19.3)
+# =============================================================================
+# Upstream v2.19.0 replaced the static Pages manifest source with a dynamic
+# release-channel feed under ${firmware_channel_base}/{stable,nightly}/native.json
+# and rejects update URLs outside that prefix. Community Pages serves the
+# existing static firmware/<slug>/manifest.json manifest, so this copy keeps
+# the upstream UI/entities but checks the configured static source instead of
+# rewriting it to the upstream feed at runtime.
+# =============================================================================
+
+substitutions:
+  firmware_version: "dev"
+  firmware_auto_update_restore_mode: RESTORE_DEFAULT_ON
+
+esphome:
+  project:
+    name: jtenniswood.espcontrol
+    version: "${firmware_version}"
+  on_boot:
+    - priority: 200
+      then:
+        - text_sensor.template.publish:
+            id: firmware_version_sensor
+            state: "${firmware_version}"
+    - priority: -40
+      then:
+        - lambda: |-
+            id(firmware_channel_index) = 0;
+            id(firmware_installed_release_sensor).publish_state(id(firmware_installed_release));
+            id(firmware_update_channel).publish_state("Stable");
+            id(firmware_update).add_on_state_callback([]() {
+              id(firmware_update_check_complete) = true;
+            });
+    - priority: -50
+      then:
+        - if:
+            condition:
+              lambda: 'return id(firmware_update_complete_pending);'
+            then:
+              - if:
+                  condition:
+                    lambda: |-
+                      auto now = panel_time_or_fallback(id(panel_time).now(), id(homeassistant_time).now());
+                      return id(espcontrol_app).display().target_schedule_inactive() ||
+                             screen_schedule_waiting_for_time(
+                               id(screen_schedule_trigger).state,
+                               id(schedule_enabled).state,
+                               now.is_valid());
+                  then:
+                    - globals.set:
+                        id: firmware_update_complete_pending
+                        value: 'false'
+                    - lambda: 'global_preferences->sync();'
+                  else:
+                    - script.execute: show_update_complete_next_boot
+
+# Browser uploads (Previous firmware) require their own OTA platform.
+# The V3 web_server.ota: false override continues to reject browser uploads.
+ota:
+  - platform: web_server
+    on_begin:
+      then:
+        - script.execute: show_update_writing
+        - script.wait: show_update_writing
+    on_end:
+      then:
+        - script.execute:
+            id: record_firmware_install
+            from_channel: false
+        - globals.set:
+            id: firmware_update_complete_pending
+            value: 'true'
+        - lambda: 'global_preferences->sync();'
+    on_error:
+      then:
+        - script.execute: show_update_failed
+
+globals:
+  - id: update_check_counter
+    type: int
+    initial_value: '1'
+  - id: firmware_channel_index
+    type: uint8_t
+    restore_value: true
+    initial_value: '0'
+  - id: firmware_installed_release
+    type: std::string
+    restore_value: true
+    max_restore_data_length: 96
+    initial_value: '""'
+  - id: firmware_update_check_complete
+    type: bool
+    initial_value: 'false'
+  - id: firmware_update_complete_pending
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+
+script:
+  - id: record_firmware_install
+    parameters:
+      from_channel: bool
+    then:
+      - lambda: |-
+          auto &installed = id(firmware_installed_release);
+          installed.clear();
+          if (from_channel && id(firmware_update).state == update::UPDATE_STATE_INSTALLING) {
+            const auto channel = id(firmware_channel_index) == 2 ? "Nightly" :
+                                 id(firmware_channel_index) == 1 ? "Latest" : "Stable";
+            installed = id(firmware_update).update_info.latest_version + "|" + channel;
+          }
+          ::firmware_installed_release->update();
+
+  - id: show_update_starting
+    mode: restart
+    then:
+      - script.stop: screensaver_idle_check
+      - script.stop: home_screen_idle_check
+      - script.execute: setup_screen_dim_cancel
+      - lambda: |-
+          media_volume_hide_modal();
+          climate_control_hide_modal();
+          option_select_hide_modal();
+          switch_confirmation_hide_modal();
+          alarm_pin_hide_modal();
+          network_status_hide_modal();
+          lv_label_set_text(id(loading_status_icon), "${icon_progress_clock}");
+          lv_label_set_text(id(loading_status_title), espcontrol_i18n("Installing update"));
+          lv_label_set_text(id(loading_status_label), espcontrol_i18n("Preparing the screen\nDo not power off"));
+      - lvgl.resume:
+      - script.execute: clock_bar_hide
+      - lvgl.page.show: loading_page
+      - script.execute:
+          id: backlight_note_internal_brightness
+          brightness: 0.9
+      - light.turn_on:
+          id: display_backlight
+          brightness: 90%
+          transition_length: 200ms
+      - delay: 900ms
+
+  - id: show_update_writing
+    mode: restart
+    then:
+      - globals.set:
+          id: firmware_update_complete_pending
+          value: 'false'
+      - lambda: |-
+          lv_label_set_text(id(loading_status_icon), "${icon_progress_clock}");
+          lv_label_set_text(id(loading_status_title), espcontrol_i18n("Installing update"));
+          lv_label_set_text(id(loading_status_label), espcontrol_i18n("The screen may turn off\nDo not power off"));
+      - lvgl.resume:
+      - script.execute: clock_bar_hide
+      - lvgl.page.show: loading_page
+      # Expected during firmware writes: blanking the backlight reduces power
+      # and avoids drawing while flash is busy. Do not treat this as a modal
+      # screensaver blank.
+      - script.execute: backlight_force_display_off
+      - script.wait: backlight_force_display_off
+
+  - id: show_update_complete_next_boot
+    mode: single
+    then:
+      - script.execute: setup_screen_dim_cancel
+      - lambda: |-
+          lv_label_set_text(id(loading_status_icon), "${icon_check}");
+          lv_label_set_text(id(loading_status_title), espcontrol_i18n("Update complete"));
+          lv_label_set_text(id(loading_status_label), espcontrol_i18n("Restarting display"));
+      - lvgl.resume:
+      - script.execute: clock_bar_hide
+      - lvgl.page.show: loading_page
+      - script.execute:
+          id: backlight_note_internal_brightness
+          brightness: 0.9
+      - light.turn_on:
+          id: display_backlight
+          brightness: 90%
+          transition_length: 200ms
+      - delay: 4s
+      - globals.set:
+          id: firmware_update_complete_pending
+          value: 'false'
+      - lambda: 'global_preferences->sync();'
+      - script.execute: clock_bar_hide
+      - lvgl.page.show: loading_page
+
+  - id: show_update_failed
+    mode: restart
+    then:
+      - globals.set:
+          id: firmware_update_complete_pending
+          value: 'false'
+      - lambda: |-
+          global_preferences->sync();
+          lv_label_set_text(id(loading_status_icon), "${icon_progress_clock}");
+          lv_label_set_text(id(loading_status_title), espcontrol_i18n("Update failed"));
+          lv_label_set_text(id(loading_status_label), espcontrol_i18n("Try installing the update again"));
+      - lvgl.resume:
+      - script.execute: clock_bar_hide
+      - lvgl.page.show: loading_page
+      - script.execute:
+          id: backlight_note_internal_brightness
+          brightness: 0.9
+      - light.turn_on:
+          id: display_backlight
+          brightness: 90%
+          transition_length: 200ms
+      - delay: 8s
+      - script.execute: navigate_after_api
+
+  - id: firmware_check_selected_channel
+    mode: queued
+    max_runs: 2
+    parameters:
+      install: bool
+      automatic: bool
+    then:
+      - if:
+          condition:
+            lambda: 'return id(firmware_update).state != update::UPDATE_STATE_INSTALLING;'
+          then:
+            - lambda: 'id(firmware_update_check_complete) = false;'
+            - component.update: firmware_update
+            - wait_until:
+                condition:
+                  lambda: 'return id(firmware_update_check_complete);'
+                timeout: 30s
+            - if:
+                condition:
+                  lambda: |-
+                    const auto &info = id(firmware_update).update_info;
+                    return id(firmware_update_check_complete) &&
+                           (install || (automatic && id(auto_update_switch).state)) &&
+                           id(firmware_update).state == update::UPDATE_STATE_AVAILABLE &&
+                           espcontrol_community::can_install_release(
+                               info.current_version, info.latest_version, install);
+                then:
+                  - script.execute: show_update_starting
+                  - script.wait: show_update_starting
+                  - script.execute: show_update_writing
+                  - script.wait: show_update_writing
+                  - update.perform: firmware_update
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: "${entity_firmware_update}"
+    internal: true
+    source: https://lamiskin.github.io/espcontrol-community-devices/firmware/${firmware_manifest_slug}/manifest.json
+    update_interval: never
+
+switch:
+  - platform: template
+    name: "${entity_firmware_auto_update}"
+    id: auto_update_switch
+    entity_category: config
+    icon: "mdi:update"
+    optimistic: true
+    restore_mode: ${firmware_auto_update_restore_mode}
+    web_server:
+      sorting_group_id: sg_firmware
+
+select:
+  - platform: template
+    name: "Firmware: Release Channel"
+    id: firmware_update_channel
+    entity_category: config
+    icon: "mdi:source-branch"
+    options:
+      - "Stable"
+    initial_option: "Stable"
+    optimistic: false
+    set_action:
+      - lambda: |-
+          if (id(firmware_check_selected_channel).is_running() ||
+              id(firmware_update).state == update::UPDATE_STATE_INSTALLING)
+            return;
+          id(firmware_channel_index) = 0;
+          id(firmware_update_channel).publish_state("Stable");
+    web_server:
+      sorting_group_id: sg_firmware
+
+  - platform: template
+    name: "${entity_firmware_update_frequency}"
+    id: update_frequency_select
+    entity_category: config
+    icon: "mdi:timer-outline"
+    options:
+      - "Hourly"
+      - "Daily"
+      - "Weekly"
+      - "Monthly"
+    initial_option: "Daily"
+    optimistic: true
+    restore_value: true
+    web_server:
+      sorting_group_id: sg_firmware
+
+interval:
+  - interval: 1h
+    then:
+      - lambda: |-
+          if (!id(auto_update_switch).state) return;
+          if (!id(firmware_check_selected_channel).is_running() &&
+              should_check_update(id(update_check_counter), id(update_frequency_select).current_option()))
+            id(firmware_check_selected_channel).execute(false, true);
+          id(update_check_counter) = id(update_check_counter) + 1;
+
+text_sensor:
+  - platform: template
+    name: "Firmware: Installed Release Channel"
+    id: firmware_installed_release_sensor
+    internal: true
+    update_interval: never
+    lambda: 'return {id(firmware_installed_release)};'
+  - platform: template
+    name: "${entity_firmware_version}"
+    id: firmware_version_sensor
+    entity_category: diagnostic
+    icon: "mdi:tag"
+    update_interval: never
+    lambda: 'return {"${firmware_version}"};'
+    web_server:
+      sorting_group_id: sg_firmware
+
+button:
+  - platform: template
+    name: "${entity_firmware_check_for_update}"
+    entity_category: config
+    icon: "mdi:update"
+    web_server:
+      sorting_group_id: sg_firmware
+    on_press:
+      - lambda: |-
+          if (!id(firmware_check_selected_channel).is_running())
+            id(firmware_check_selected_channel).execute(false, false);
+
+  - platform: template
+    name: "${entity_firmware_install_update}"
+    entity_category: config
+    icon: "mdi:download"
+    web_server:
+      sorting_group_id: sg_firmware
+    on_press:
+      - script.execute:
+          id: firmware_check_selected_channel
+          install: true
+          automatic: false

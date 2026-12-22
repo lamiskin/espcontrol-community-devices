@@ -205,6 +205,18 @@ def copy_overlay(slugs):
                         ignore=shutil.ignore_patterns("__pycache__"))
         status("  community/components/ -> .assembly/community/components/")
 
+    # Community addon overrides (the static-manifest firmware updater) are
+    # referenced from device packages as ../../community/addon/..., so they
+    # must exist at the same place in the assembled tree.
+    addon_src = os.path.join(COMMUNITY_DIR, "addon")
+    if os.path.isdir(addon_src):
+        addon_dst = os.path.join(ASSEMBLY_DIR, "community", "addon")
+        if os.path.exists(addon_dst):
+            shutil.rmtree(addon_dst)
+        shutil.copytree(addon_src, addon_dst,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        status("  community/addon/ -> .assembly/community/addon/")
+
     status("Overlay copy complete.")
 
 

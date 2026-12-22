@@ -1,0 +1,3 @@
+# Parity exceptions for crowpanel-esp32-p4-adv-101-v10
+
+common/addon/firmware_update.yaml   # missing: replaced by community/addon/firmware_update.yaml (static community Pages manifest; upstream v2.19 dynamic release-channel feed is disabled)
