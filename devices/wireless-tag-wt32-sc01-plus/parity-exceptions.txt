@@ -21,3 +21,4 @@ common/device/image_cards_1.yaml   # extra: this device stays on the single-slot
 # shared display code still names but only the full file defines.
 common/device/screen_camera_screensaver.yaml            # missing: no PSRAM headroom for the camera screensaver's image buffer
 common/device/screen_camera_screensaver_disabled.yaml   # extra: upstream's no-op stub in its place
+common/addon/firmware_update.yaml   # missing: replaced by community/addon/firmware_update.yaml (static community Pages manifest; upstream v2.19 dynamic release-channel feed is disabled)

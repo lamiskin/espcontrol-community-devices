@@ -1,0 +1,3 @@
+# Parity exceptions for guition-esp32-s3-jc8048w550
+
+common/addon/firmware_update.yaml   # missing: replaced by community/addon/firmware_update.yaml (static community Pages manifest; upstream v2.19 dynamic release-channel feed is disabled)

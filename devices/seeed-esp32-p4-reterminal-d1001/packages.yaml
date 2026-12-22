@@ -172,7 +172,6 @@ packages:
       - common/addon/backlight_schedule.yaml
       - common/addon/network.yaml
       - common/addon/memory_diagnostics.yaml
-      - common/addon/firmware_update.yaml
   power: !include device/power.yaml
   audio: !include device/audio.yaml
   microphone: !include device/microphone.yaml
@@ -192,10 +191,11 @@ packages:
       - common/device/image_cards_6.yaml
   lvgl: !include device/lvgl.yaml
   sensors: !include device/sensors.yaml
+  firmware_update: !include ../../community/addon/firmware_update.yaml
 
 # --- community hosting overrides ---
 web_server:
-  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=52f39d056e6f
+  js_url: https://lamiskin.github.io/espcontrol-community-devices/webserver/www.js?device=${device_slug}&v=${firmware_version}&ui=eaeeebf29743
 
 update:
   - id: !extend firmware_update
