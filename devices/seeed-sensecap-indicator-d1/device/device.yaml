@@ -41,6 +41,9 @@ esp32:
       CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM: "8"
       CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP: "y"
       CONFIG_ESPTOOLPY_FLASHSIZE_8MB: "y"
+      # Drop esp_err_to_name() lookup strings from the image; diagnostics lose
+      # numeric error-code names, but this board's app partition is nearly full.
+      CONFIG_ESP_ERR_TO_NAME_LOOKUP: "n"
       CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
       CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
       CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
@@ -214,6 +217,8 @@ api:
 
 logger:
   hardware_uart: UART0
+  # INFO (instead of DEBUG) saves ~18.8 KB on the tight 0x3c0000 app partition.
+  level: INFO
 
 wifi:
   use_psram: true
