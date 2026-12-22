@@ -127,46 +127,113 @@ def mirror_slug(slug, firmware_root, assets_dir, mirror_tags, site_url=SITE_URL)
     return changed, warnings
 
 
+def manifest_stable_tag(slug, manifest):
+    """Return the release tag named by a device manifest's OTA entry."""
+    for build in manifest.get("builds", []):
+        if not isinstance(build, dict):
+            continue
+        ota = build.get("ota")
+        if not isinstance(ota, dict):
+            continue
+        tag = tag_from_release_url(ota.get("release_url"))
+        if tag:
+            return tag
+        path = str(ota.get("path", "")).strip()
+        match = re.search(
+            r"/releases/download/([^/]+)/" + re.escape(slug) + r"\.ota\.bin$",
+            path)
+        if match:
+            return match.group(1)
+    return None
+
+
 def write_stable_aliases(slug, firmware_root, site_url=SITE_URL):
     """Expose the current stable feed at the channel paths the v2.19 web UI reads.
 
     Upstream's v2.19 web UI fetches firmware/<slug>/stable/{native.json,
-    versions.json}. Keep the existing immutable manifest.json/versions.json
-    untouched, and publish copies under stable/ with the manifest's ota.path
-    pointed at the CORS-safe Pages mirror produced by mirror_slug().
+    versions.json} and the root native.json / native-versions.json aliases.
+    Keep the existing immutable manifest.json/versions.json untouched, and
+    publish copies with ota.path derived from the manifest's stable release
+    tag pointing at the CORS-safe Pages mirror produced by mirror_slug().
+
+    Returns (written, warning). Missing staged inputs are skipped with a
+    loud warning; version/tag mismatches or missing mirrored OTA files raise
+    so Pages cannot publish a mismatched stable feed.
     """
     slug_dir = os.path.join(firmware_root, slug)
     manifest_path = os.path.join(slug_dir, "manifest.json")
     versions_path = os.path.join(slug_dir, "versions.json")
     if not os.path.isfile(manifest_path) or not os.path.isfile(versions_path):
-        return False
+        return False, (f"'{slug}': skipped stable aliases: manifest.json or "
+                       f"versions.json missing")
     with open(versions_path, encoding="utf-8") as f:
         versions = json.load(f)
     entries = versions.get("versions", []) if isinstance(versions, dict) else []
-    if not entries:
-        return False
+    if not entries or not isinstance(entries[0], dict):
+        return False, f"'{slug}': skipped stable aliases: versions list empty"
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
-    first = entries[0] if isinstance(entries[0], dict) else {}
-    first_ota = first.get("ota") if isinstance(first.get("ota"), dict) else None
-    if first_ota:
-        for build in manifest.get("builds", []):
-            if isinstance(build, dict) and isinstance(build.get("ota"), dict):
-                build["ota"]["path"] = first_ota.get("path", build["ota"].get("path", ""))
-                build["ota"]["md5"] = first_ota.get("md5", build["ota"].get("md5", ""))
-                if first.get("release_url"):
-                    build["ota"]["release_url"] = first["release_url"]
-                break
+
+    first = entries[0]
+    manifest_version = manifest.get("version")
+    if first.get("version") != manifest_version:
+        raise ValueError(
+            f"'{slug}': versions[0].version {first.get('version')!r} != "
+            f"manifest.version {manifest_version!r}; refusing to publish "
+            f"stable aliases")
+    tag = manifest_stable_tag(slug, manifest)
+    if tag is None:
+        raise ValueError(
+            f"'{slug}': manifest has no stable release tag; refusing to "
+            f"publish stable aliases")
+    first_tag = tag_from_release_url(first.get("release_url"))
+    if first_tag is not None and first_tag != tag:
+        raise ValueError(
+            f"'{slug}': versions[0] release tag {first_tag!r} != manifest "
+            f"stable tag {tag!r}; refusing to publish stable aliases")
+    mirrored_file = os.path.join(
+        slug_dir, "history", tag, f"{slug}.ota.bin")
+    if not os.path.isfile(mirrored_file):
+        raise ValueError(
+            f"'{slug}': mirrored OTA {mirrored_file} missing for stable tag "
+            f"{tag}; refusing to publish stable aliases")
+    mirrored_ota = pages_ota_path(slug, tag, site_url)
+
+    first_ota = first.get("ota") if isinstance(first.get("ota"), dict) else {}
+    manifest_ota = {}
+    for build in manifest.get("builds", []):
+        if isinstance(build, dict) and isinstance(build.get("ota"), dict):
+            manifest_ota = build["ota"]
+            break
+    if manifest_ota:
+        if not manifest_ota.get("md5") and first_ota.get("md5"):
+            manifest_ota["md5"] = first_ota["md5"]
+        if (manifest_ota.get("md5") and first_ota.get("md5")
+                and manifest_ota["md5"] != first_ota["md5"]):
+            raise ValueError(
+                f"'{slug}': versions[0] OTA md5 {first_ota.get('md5')!r} != "
+                f"manifest OTA md5 {manifest_ota.get('md5')!r}")
+        manifest_ota["path"] = mirrored_ota
+        if first.get("release_url"):
+            manifest_ota["release_url"] = first["release_url"]
+    else:
+        raise ValueError(
+            f"'{slug}': manifest has no builds[].ota entry; refusing to "
+            f"publish stable aliases")
+
     stable_dir = os.path.join(slug_dir, "stable")
     os.makedirs(stable_dir, exist_ok=True)
-    with open(os.path.join(stable_dir, "native.json"), "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
-        f.write("\n")
-    with open(os.path.join(stable_dir, "versions.json"), "w", encoding="utf-8") as f:
-        json.dump(versions, f, indent=2)
-        f.write("\n")
-    return True
-
+    outputs = {
+        os.path.join(stable_dir, "native.json"): manifest,
+        os.path.join(stable_dir, "versions.json"): versions,
+        os.path.join(slug_dir, "native.json"): manifest,
+        os.path.join(slug_dir, "native-versions.json"): versions,
+    }
+    for path, data in outputs.items():
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+    return True, None
 
 def run(firmware_root, assets_dir, mirror_tags, devices, site_url=SITE_URL):
     mirror_tags = set(mirror_tags)
@@ -175,7 +242,10 @@ def run(firmware_root, assets_dir, mirror_tags, devices, site_url=SITE_URL):
         changed, slug_warnings = mirror_slug(
             slug, firmware_root, assets_dir, mirror_tags, site_url)
         warnings.extend(slug_warnings)
-        write_stable_aliases(slug, firmware_root, site_url)
+        written, alias_warning = write_stable_aliases(
+            slug, firmware_root, site_url)
+        if alias_warning:
+            warnings.append(alias_warning)
         if changed:
             mirrored.append(slug)
     for msg in warnings:
@@ -266,14 +336,32 @@ def self_test():
                 check("copied binary content mismatch", f.read() == b"firmware-bytes")
         stable_manifest_path = os.path.join(firmware_root, "demo", "stable", "native.json")
         stable_versions_path = os.path.join(firmware_root, "demo", "stable", "versions.json")
+        root_manifest_path = os.path.join(firmware_root, "demo", "native.json")
+        root_versions_path = os.path.join(firmware_root, "demo", "native-versions.json")
         check("stable/native.json missing", os.path.isfile(stable_manifest_path))
         check("stable/versions.json missing", os.path.isfile(stable_versions_path))
-        if os.path.isfile(stable_manifest_path):
-            with open(stable_manifest_path) as f:
-                stable_manifest = json.load(f)
-            check("stable/native.json ota.path not mirrored",
-                  stable_manifest["builds"][0]["ota"]["path"]
-                  == f"{SITE_URL}/firmware/demo/history/tag-new/demo.ota.bin")
+        check("root native.json missing", os.path.isfile(root_manifest_path))
+        check("root native-versions.json missing", os.path.isfile(root_versions_path))
+        for label, path in (("stable/native.json", stable_manifest_path),
+                            ("root native.json", root_manifest_path)):
+            if os.path.isfile(path):
+                with open(path) as f:
+                    alias_manifest = json.load(f)
+                check(f"{label} version mismatch",
+                      alias_manifest.get("version") == "v1.2.0")
+                check(f"{label} ota.path not mirrored",
+                      alias_manifest["builds"][0]["ota"]["path"]
+                      == f"{SITE_URL}/firmware/demo/history/tag-new/demo.ota.bin")
+                check(f"{label} ota.md5 mismatch",
+                      alias_manifest["builds"][0]["ota"]["md5"] == "0" * 32)
+        for label, path in (("stable/versions.json", stable_versions_path),
+                            ("root native-versions.json", root_versions_path)):
+            if os.path.isfile(path):
+                with open(path) as f:
+                    alias_versions = json.load(f)
+                check(f"{label} first version mismatch",
+                      alias_versions.get("versions", [{}])[0].get("version")
+                      == "v1.2.0")
 
         # Idempotent: a second run over the same tree is a no-op (already
         # mirrored entries are detected by their Pages URL and skipped).
@@ -288,6 +376,26 @@ def self_test():
         with open(os.path.join(firmware_root, "demo", "versions.json")) as f:
             check("re-run mutated an already-correct versions.json",
                   json.load(f) == written)
+
+        # Missing staged inputs skip with a warning; mismatched versions raise.
+        written_missing, missing_warning = write_stable_aliases(
+            "no-versions-json", firmware_root)
+        check("missing staged inputs did not warn",
+              not written_missing and bool(missing_warning))
+        bad_root = os.path.join(tmp, "firmware-bad")
+        os.makedirs(os.path.join(bad_root, "bad"), exist_ok=True)
+        with open(os.path.join(bad_root, "bad", "versions.json"), "w") as f:
+            json.dump(versions_doc([entry("v2.0.0", "tag-new")]), f)
+        with open(os.path.join(bad_root, "bad", "manifest.json"), "w") as f:
+            json.dump({"version": "v1.0.0", "builds": [{"ota": {
+                "path": f"{REPO_URL}/releases/download/tag-new/bad.ota.bin",
+                "md5": "0" * 32,
+                "release_url": f"{REPO_URL}/releases/tag/tag-new"}}]}, f)
+        try:
+            write_stable_aliases("bad", bad_root)
+            failures.append("version mismatch did not raise")
+        except ValueError:
+            pass
 
     if failures:
         for msg in failures:

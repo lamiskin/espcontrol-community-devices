@@ -26,6 +26,7 @@ esphome:
     - priority: -40
       then:
         - lambda: |-
+            id(firmware_channel_index) = 0;
             id(firmware_installed_release_sensor).publish_state(id(firmware_installed_release));
             id(firmware_update_channel).publish_state("Stable");
             id(firmware_update).add_on_state_callback([]() {
@@ -228,9 +229,12 @@ script:
             - if:
                 condition:
                   lambda: |-
+                    const auto &info = id(firmware_update).update_info;
                     return id(firmware_update_check_complete) &&
                            (install || (automatic && id(auto_update_switch).state)) &&
-                           id(firmware_update).state == update::UPDATE_STATE_AVAILABLE;
+                           id(firmware_update).state == update::UPDATE_STATE_AVAILABLE &&
+                           espcontrol_community::can_install_release(
+                               info.current_version, info.latest_version, install);
                 then:
                   - script.execute: show_update_starting
                   - script.wait: show_update_starting
